@@ -1,0 +1,59 @@
+#!/var/jb/bin/sh
+# ============================================================================
+# jeep-power — Unified CLI for Jeep Power Saver (Sileo Rootless Package)
+# Usage:
+#   jeep-power sleep [--delay 15 | --force | --dry-run]
+#   jeep-power wake
+#   jeep-power hotspot-off
+#   jeep-power status
+# ============================================================================
+
+export PATH="/var/jb/usr/local/bin:/var/jb/usr/sbin:/var/jb/usr/bin:/var/jb/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+BIN_DIR="/var/jb/usr/local/bin"
+LOG_FILE="/var/jb/var/log/jeep_power.log"
+
+cmd="${1:-status}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+    sleep)
+        exec "$BIN_DIR/jeep_sleep.sh" "$@"
+        ;;
+    wake)
+        exec "$BIN_DIR/jeep_wake.sh" "$@"
+        ;;
+    status)
+        exec "$BIN_DIR/jeep_status.sh" "$@"
+        ;;
+    hotspot-off)
+        mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null
+        if command -v ifconfig >/dev/null 2>&1; then
+            for iface in ap1 bridge100 bridge0; do
+                ifconfig "$iface" down 2>/dev/null
+            done
+        fi
+        launchctl stop com.apple.misd 2>/dev/null
+        for p in $(ps -axo pid=,comm= 2>/dev/null | awk '$2=="misd" || $2=="/usr/libexec/misd" {print $1}'); do
+            kill -15 "$p" 2>/dev/null
+        done
+        printf '%s [HOTSPOT] Personal Hotspot switched off manually.\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
+        echo "HOTSPOT_OFF"
+        exit 0
+        ;;
+    -h|--help|help)
+        cat <<'EOF'
+Jeep Power Saver (com.jeep.powersaver)
+Usage:
+  jeep-power sleep [--delay N | --force | --dry-run]   Switch off hotspot, kill apps & standby
+  jeep-power wake                                      Cancel sleep, log drain, return brightness
+  jeep-power hotspot-off                               Immediately switch off Personal Hotspot
+  jeep-power status                                    Show battery, hotspot, services & logs
+EOF
+        exit 0
+        ;;
+    *)
+        echo "Unknown command: $cmd (try: sleep, wake, hotspot-off, status)" >&2
+        exit 1
+        ;;
+esac

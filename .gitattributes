@@ -1,0 +1,4 @@
+*.sh text eol=lf
+jeep-power text eol=lf
+*.ps1 text eol=crlf
+*.deb binary
