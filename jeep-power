@@ -4,14 +4,25 @@
 # Usage:
 #   jeep-power sleep [--delay 15 | --force | --dry-run]
 #   jeep-power wake
-#   jeep-power hotspot-off
+#   jeep-power toggle        (toggle Car OFF Auto-Sleep PAUSED / ARMED)
+#   jeep-power pause         (pause Car OFF Auto-Sleep for battery use)
+#   jeep-power resume        (re-arm Car OFF Auto-Sleep)
+#   jeep-power hotspot-off   (immediately switch off Personal Hotspot)
 #   jeep-power status
 # ============================================================================
 
 export PATH="/var/jb/usr/local/bin:/var/jb/usr/sbin:/var/jb/usr/bin:/var/jb/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 BIN_DIR="/var/jb/usr/local/bin"
+STATE_DIR="/var/jb/var/tmp/jeep-power"
+PAUSE_FLAG="$STATE_DIR/paused"
 LOG_FILE="/var/jb/var/log/jeep_power.log"
+
+mkdir -p "$STATE_DIR" "$(dirname "$LOG_FILE")" 2>/dev/null
+
+log_line() {
+    printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" >> "$LOG_FILE"
+}
 
 cmd="${1:-status}"
 [ $# -gt 0 ] && shift
@@ -26,8 +37,39 @@ case "$cmd" in
     status)
         exec "$BIN_DIR/jeep_status.sh" "$@"
         ;;
+    toggle)
+        if [ -f "$PAUSE_FLAG" ]; then
+            rm -f "$PAUSE_FLAG"
+            log_line "MODE" "Car OFF Auto-Sleep ARMED by user."
+            echo "ARMED"
+        else
+            date +%s > "$PAUSE_FLAG"
+            log_line "MODE" "Car OFF Auto-Sleep PAUSED by user (safe to use without charger)."
+            echo "PAUSED"
+        fi
+        exit 0
+        ;;
+    pause)
+        date +%s > "$PAUSE_FLAG"
+        log_line "MODE" "Car OFF Auto-Sleep PAUSED by user."
+        echo "PAUSED"
+        exit 0
+        ;;
+    resume)
+        rm -f "$PAUSE_FLAG"
+        log_line "MODE" "Car OFF Auto-Sleep ARMED by user."
+        echo "ARMED"
+        exit 0
+        ;;
+    is-paused)
+        if [ -f "$PAUSE_FLAG" ]; then
+            echo "PAUSED"
+        else
+            echo "ARMED"
+        fi
+        exit 0
+        ;;
     hotspot-off)
-        mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null
         if command -v ifconfig >/dev/null 2>&1; then
             for iface in ap1 bridge100 bridge0; do
                 ifconfig "$iface" down 2>/dev/null
@@ -37,7 +79,7 @@ case "$cmd" in
         for p in $(ps -axo pid=,comm= 2>/dev/null | awk '$2=="misd" || $2=="/usr/libexec/misd" {print $1}'); do
             kill -15 "$p" 2>/dev/null
         done
-        printf '%s [HOTSPOT] Personal Hotspot switched off manually.\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
+        log_line "HOTSPOT" "Personal Hotspot switched off manually."
         echo "HOTSPOT_OFF"
         exit 0
         ;;
@@ -46,14 +88,17 @@ case "$cmd" in
 Jeep Power Saver (com.jeep.powersaver)
 Usage:
   jeep-power sleep [--delay N | --force | --dry-run]   Switch off hotspot, kill apps & standby
-  jeep-power wake                                      Cancel sleep, log drain, return brightness
+  jeep-power wake                                      Cancel sleep, auto-rearm, log drain, return brightness
+  jeep-power toggle                                    Toggle Car OFF Auto-Sleep (PAUSED / ARMED)
+  jeep-power pause                                     Pause Car OFF Auto-Sleep (use iPad off charger)
+  jeep-power resume                                    Re-arm Car OFF Auto-Sleep
   jeep-power hotspot-off                               Immediately switch off Personal Hotspot
-  jeep-power status                                    Show battery, hotspot, services & logs
+  jeep-power status                                    Show mode, battery, hotspot, services & logs
 EOF
         exit 0
         ;;
     *)
-        echo "Unknown command: $cmd (try: sleep, wake, hotspot-off, status)" >&2
+        echo "Unknown command: $cmd (try: sleep, wake, toggle, pause, resume, hotspot-off, status)" >&2
         exit 1
         ;;
 esac

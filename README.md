@@ -1,6 +1,6 @@
 # Jeep Power Saver for Jailbroken iPad 7 (Sileo Package)
 
-Installable **Sileo `.deb` package** (`com.jeep.powersaver_2.0.0_iphoneos-arm64.deb`) for your rootless `palera1n` iPad 7 (iPadOS 18.x) with **Showcase**, **Share**, and **ChargeLimiter**.
+Installable **Sileo `.deb` package** (`com.jeep.powersaver_2.1.0_iphoneos-arm64.deb`) for your rootless `palera1n` iPad 7 (iPadOS 18.x) with **Showcase**, **Share**, and **ChargeLimiter**.
 
 When you turn off the car (charger disconnected), it switches off **Personal Hotspot**, stops **Showcase / BTdaemon**, kills **all background user, stock, and jailbreak apps**, and hands back to Apple Shortcuts to shut down all radios and lock the screen for ultra-low parked battery drain.
 
@@ -31,8 +31,8 @@ When you turn off the car (charger disconnected), it switches off **Personal Hot
 
 ## Step 1: Install the `.deb` in Sileo (Recommended)
 
-1. Transfer **`com.jeep.powersaver_2.0.0_iphoneos-arm64.deb`** to your iPad (via OneDrive / iCloud Drive / AirDrop / Telegram / Email / Filza).
-2. On your iPad, open the **Files** app, find `com.jeep.powersaver_2.0.0_iphoneos-arm64.deb`, tap it → **Share** → **Open in Sileo**.
+1. Transfer **`com.jeep.powersaver_2.1.0_iphoneos-arm64.deb`** to your iPad (or download it from GitHub Releases in Safari).
+2. On your iPad, open the **Files** app, find `com.jeep.powersaver_2.1.0_iphoneos-arm64.deb`, tap it → **Share** → **Open in Sileo**.
 3. Tap **Get / Install** in Sileo.
    - Sileo automatically installs the required dependencies (`openssh-server`, `iokittools`, `network-cmds`).
    - The package's installer automatically configures OpenSSH local loopback (`127.0.0.1` port `2222`) for Apple Shortcuts while keeping normal port `22` working.
@@ -65,7 +65,7 @@ Open **Shortcuts** → **Automation** tab → tap **`+`**.
       - **Set Bluetooth** → **Off**
       - **Set Cellular Data** → **Off** *(Cellular iPads only)*
       - **Set Low Power Mode** → **On**
-      - **Set Brightness** → **0%**
+      - **Set Brightness** → **10%** *(readable in daylight if unlocked; locking the screen turns the display completely off anyway)*
       - **Set Volume** → **0%**
       - **Lock Screen**
    3. **End If**
@@ -97,13 +97,41 @@ Open **Shortcuts** → **Automation** tab → tap **`+`**.
 
 ---
 
-## Step 3: CLI Commands & Testing
+## Step 3: Add a Home Screen Icon to Pause Car Sleep (Use iPad Without Charger)
+
+Create a regular shortcut (in the **Shortcuts** tab, tap **`+`**), name it **`Car Sleep Toggle`**, and add:
+
+1. **Run Script Over SSH** (`127.0.0.1`, port `2222`, user `root`, your password):
+   ```sh
+   /var/jb/usr/local/bin/jeep-power toggle
+   ```
+2. **If** *(Shell Script Result)* **is** `PAUSED`
+   - **Set Low Power Mode** → **Off**
+   - **Set Airplane Mode** → **Off**
+   - **Set Wi-Fi** → **On**
+   - **Set Bluetooth** → **On**
+   - **Set Brightness** → **50%**
+   - **Show Notification** → `Car Auto-Sleep PAUSED (safe to use without charger)`
+3. **Otherwise**
+   - **Show Notification** → `Car Auto-Sleep ARMED (will save power when unplugged)`
+4. **End If**
+
+Then tap the **Share icon** (or `v` next to the name) → **Add to Home Screen**!
+- Tap the icon **before unplugging** (or **during the 15-second countdown**) to keep the iPad awake without a charger.
+- Whenever you plug the iPad back into the car charger later, Car OFF Auto-Sleep **automatically re-arms itself** so you can never accidentally forget.
+
+---
+
+## Step 4: CLI Commands & Testing
 
 Open **NewTerm** (or SSH into your iPad) anytime:
 
 ```sh
-# View battery, temp, Hotspot/Showcase/BTdaemon status, dry-run preview & logs
+# View mode (ARMED/PAUSED), battery, temp, Hotspot/Showcase/BTdaemon status & logs
 /var/jb/usr/local/bin/jeep-power status
+
+# Toggle Pause/Armed mode (same as the Home Screen icon)
+/var/jb/usr/local/bin/jeep-power toggle
 
 # Preview everything that would be stopped (safe dry run)
 /var/jb/usr/local/bin/jeep-power sleep --dry-run

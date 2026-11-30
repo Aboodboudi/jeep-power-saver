@@ -9,6 +9,11 @@ LOG_FILE="/var/jb/var/log/jeep_power.log"
 
 echo "=== Jeep iPad Power Status ==="
 echo "Time: $(date '+%Y-%m-%d %H:%M:%S')"
+if [ -f "/var/jb/var/tmp/jeep-power/paused" ]; then
+    echo "Auto-Sleep Mode: PAUSED (safe to use without charger)"
+else
+    echo "Auto-Sleep Mode: ARMED (will save power when unplugged)"
+fi
 
 if command -v ioreg >/dev/null 2>&1; then
     RAW="$(ioreg -rn AppleSmartBattery 2>/dev/null)"

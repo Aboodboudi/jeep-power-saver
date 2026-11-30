@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 
 $PackageId   = "com.jeep.powersaver"
 $PackageName = "Jeep Power Saver"
-$Version     = "2.0.0"
+$Version     = "2.1.0"
 $Arch        = "iphoneos-arm64"
 
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -206,6 +206,7 @@ Description: Car-OFF Personal Hotspot killer & deep standby manager for iPad Sho
  Call from Apple Shortcuts (Run Script Over SSH on 127.0.0.1:2222):
    /var/jb/usr/local/bin/jeep-power sleep --delay 15
    /var/jb/usr/local/bin/jeep-power wake
+   /var/jb/usr/local/bin/jeep-power toggle
    /var/jb/usr/local/bin/jeep-power hotspot-off
    /var/jb/usr/local/bin/jeep-power status
 "@ + "`n"

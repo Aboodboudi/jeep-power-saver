@@ -16,6 +16,7 @@ STATE_DIR="/var/jb/var/tmp/jeep-power"
 LOG_FILE="/var/jb/var/log/jeep_power.log"
 WAKE_STAMP="$STATE_DIR/last_wake"
 SLEEP_STAMP="$STATE_DIR/last_sleep"
+PAUSE_FLAG="$STATE_DIR/paused"
 
 # Grace delay (seconds) before shutting down Hotspot & killing apps so brief
 # ignition cranking or voltage dips do not interrupt CarPlay.
@@ -73,6 +74,14 @@ read_battery_info() {
 }
 
 START_TS="$(date +%s)"
+
+# 0. Check if user paused Car OFF Auto-Sleep (using iPad without charger)
+if [ "$DRY_RUN" -eq 0 ] && [ "$FORCE_MODE" -eq 0 ] && [ -f "$PAUSE_FLAG" ]; then
+    log_msg "Aborted: Car OFF Auto-Sleep is PAUSED by user."
+    echo "ABORTED_PAUSED"
+    exit 0
+fi
+
 if [ "$DRY_RUN" -eq 0 ]; then
     log_msg "Triggered (delay=${SLEEP_DELAY}s, force=${FORCE_MODE})"
 fi
@@ -80,6 +89,13 @@ fi
 # 1. Grace period wait (handles quick engine restart / voltage dip)
 if [ "$SLEEP_DELAY" -gt 0 ] 2>/dev/null; then
     sleep "$SLEEP_DELAY"
+fi
+
+# 1b. Re-check Pause flag in case user tapped the Pause icon during the grace delay
+if [ "$DRY_RUN" -eq 0 ] && [ "$FORCE_MODE" -eq 0 ] && [ -f "$PAUSE_FLAG" ]; then
+    log_msg "Aborted: Car OFF Auto-Sleep was PAUSED during grace delay."
+    echo "ABORTED_PAUSED"
+    exit 0
 fi
 
 # 2. Abort if jeep_wake.sh ran during the grace delay

@@ -13,6 +13,7 @@ STATE_DIR="/var/jb/var/tmp/jeep-power"
 LOG_FILE="/var/jb/var/log/jeep_power.log"
 WAKE_STAMP="$STATE_DIR/last_wake"
 SLEEP_STAMP="$STATE_DIR/last_sleep"
+PAUSE_FLAG="$STATE_DIR/paused"
 
 # Customize your Day/Night brightness levels (%) and hours (24h format)
 DAY_START_HOUR=6
@@ -28,6 +29,12 @@ printf '%s\n' "$NOW_TS" > "$WAKE_STAMP"
 log_msg() {
     printf '%s [WAKE]  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
 }
+
+# Auto-rearm Car OFF protection once the iPad is plugged back into the charger
+if [ -f "$PAUSE_FLAG" ]; then
+    rm -f "$PAUSE_FLAG"
+    log_msg "Auto-rearmed Car OFF Auto-Sleep on charger reconnect."
+fi
 
 # Read battery % and temperature if ioreg (iokittools) is installed
 BATT_PCT="?"
