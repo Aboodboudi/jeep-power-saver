@@ -76,8 +76,10 @@ case "$cmd" in
             done
         fi
         launchctl stop com.apple.misd 2>/dev/null
-        for p in $(ps -axo pid=,comm= 2>/dev/null | awk '$2=="misd" || $2=="/usr/libexec/misd" {print $1}'); do
-            kill -15 "$p" 2>/dev/null
+        ps -axo pid=,comm= 2>/dev/null | while read -r p comm; do
+            case "$comm" in
+                misd|*/misd) kill -15 "$p" 2>/dev/null ;;
+            esac
         done
         log_line "HOTSPOT" "Personal Hotspot switched off manually."
         echo "HOTSPOT_OFF"

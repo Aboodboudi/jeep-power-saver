@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 
 $PackageId   = "com.jeep.powersaver"
 $PackageName = "Jeep Power Saver"
-$Version     = "2.1.0"
+$Version     = "2.2.0"
 $Arch        = "iphoneos-arm64"
 
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -203,7 +203,7 @@ Description: Car-OFF Personal Hotspot killer & deep standby manager for iPad Sho
  disconnects. Includes a 15-second grace delay and ChargeLimiter 80% pause
  safeguard so CarPlay never disconnects while driving.
  .
- Call from Apple Shortcuts (Run Script Over SSH on 127.0.0.1:2222):
+ Call from Apple Shortcuts (Run Script Over SSH on 127.0.0.1:22):
    /var/jb/usr/local/bin/jeep-power sleep --delay 15
    /var/jb/usr/local/bin/jeep-power wake
    /var/jb/usr/local/bin/jeep-power toggle

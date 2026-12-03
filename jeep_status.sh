@@ -1,6 +1,7 @@
 #!/var/jb/bin/sh
 # ============================================================================
-# jeep_status.sh — Diagnostics & Log Viewer for Jeep Power Manager
+# jeep_status.sh — Diagnostics & Log Viewer for Jeep Power Saver
+# Zero external dependencies (no awk required — pure POSIX /var/jb/bin/sh).
 # ============================================================================
 
 export PATH="/var/jb/usr/local/bin:/var/jb/usr/sbin:/var/jb/usr/bin:/var/jb/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
@@ -16,25 +17,89 @@ else
 fi
 
 if command -v ioreg >/dev/null 2>&1; then
-    RAW="$(ioreg -rn AppleSmartBattery 2>/dev/null)"
-    EXT="$(printf '%s\n' "$RAW" | awk -F'= ' '/"ExternalConnected"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-    CHG="$(printf '%s\n' "$RAW" | awk -F'= ' '/"IsCharging"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-    PCT="$(printf '%s\n' "$RAW" | awk -F'= ' '/"CurrentCapacity"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-    AMP="$(printf '%s\n' "$RAW" | awk -F'= ' '/"InstantAmperage"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-    RTEMP="$(printf '%s\n' "$RAW" | awk -F'= ' '/"Temperature"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-    TEMP="$(awk -v t="${RTEMP:-0}" 'BEGIN { printf "%.1fC", t/100 }')"
-    echo "Battery: ${PCT}% | Temp: ${TEMP} | Current: ${AMP} mA"
-    echo "ExternalConnected: ${EXT} | IsCharging: ${CHG}"
+    EXT=""
+    CHG=""
+    PCT=""
+    AMP=""
+    RTEMP=""
+    TMP_IO="/tmp/jeep_stat_io.$$"
+    if ioreg -rn AppleSmartBattery > "$TMP_IO" 2>/dev/null; then
+        while IFS= read -r line; do
+            case "$line" in
+                *'"ExternalConnected" ='*)
+                    [ -z "$EXT" ] && EXT="$(printf '%s' "${line#*= }" | tr -d ' \r\t')"
+                    ;;
+                *'"IsCharging" ='*)
+                    [ -z "$CHG" ] && CHG="$(printf '%s' "${line#*= }" | tr -d ' \r\t')"
+                    ;;
+                *'"CurrentCapacity" ='*)
+                    [ -z "$PCT" ] && PCT="$(printf '%s' "${line#*= }" | tr -d ' \r\t')"
+                    ;;
+                *'"InstantAmperage" ='*)
+                    [ -z "$AMP" ] && AMP="$(printf '%s' "${line#*= }" | tr -d ' \r\t')"
+                    ;;
+                *'"Temperature" ='*)
+                    [ -z "$RTEMP" ] && RTEMP="$(printf '%s' "${line#*= }" | tr -d ' \r\t')"
+                    ;;
+            esac
+        done < "$TMP_IO"
+    fi
+    rm -f "$TMP_IO" 2>/dev/null
+
+    TEMP="?"
+    if [ -n "$RTEMP" ] && [ "$RTEMP" -gt 0 ] 2>/dev/null; then
+        TEMP="$(( RTEMP / 100 )).$(( (RTEMP % 100) / 10 ))C"
+    fi
+    echo "Battery: ${PCT:-?}% | Temp: ${TEMP} | Current: ${AMP:-?} mA"
+    echo "ExternalConnected: ${EXT:-?} | IsCharging: ${CHG:-?}"
 else
     echo "Battery hardware check: install 'iokittools' in Sileo for ExternalConnected/Temp support."
 fi
 
 echo ""
 echo "=== Hotspot & CarPlay Services ==="
+TMP_PS="/tmp/jeep_stat_ps.$$"
+ps -axo pid=,args= > "$TMP_PS" 2>/dev/null
+
 check_proc() {
     label="$1"
-    pattern="$2"
-    pids="$(ps -axo pid=,args= 2>/dev/null | awk -v pat="$pattern" '$0 ~ pat && $0 !~ /awk/ {print $1}' | tr '\n' ' ')"
+    match_type="$2"
+    pids=""
+    while read -r pid cmd; do
+        [ -z "$pid" ] && continue
+        matched=0
+        case "$match_type" in
+            misd)
+                case "$cmd" in
+                    misd|misd\ *|*/misd|*/misd\ *) matched=1 ;;
+                esac
+                ;;
+            showcase)
+                case "$cmd" in
+                    *Showcase*) matched=1 ;;
+                esac
+                ;;
+            carplay)
+                case "$cmd" in
+                    *"CarPlay Simulator"*|*--baa-broker*) matched=1 ;;
+                esac
+                ;;
+            btdaemon)
+                case "$cmd" in
+                    *BTdaemon*) matched=1 ;;
+                esac
+                ;;
+            chargelimiter)
+                case "$cmd" in
+                    *ChargeLimiter*) matched=1 ;;
+                esac
+                ;;
+        esac
+        if [ "$matched" -eq 1 ]; then
+            pids="${pids}${pid} "
+        fi
+    done < "$TMP_PS"
+
     if [ -n "$pids" ]; then
         echo "  $label: RUNNING (pid: $pids)"
     else
@@ -42,10 +107,12 @@ check_proc() {
     fi
 }
 
-check_proc "Personal Hotspot (misd)" "(^|/)misd([[:space:]]|$)"
-check_proc "Showcase (CarPlay)     " "Showcase"
-check_proc "BTstack (BTdaemon)     " "BTdaemon"
-check_proc "ChargeLimiter          " "ChargeLimiter"
+check_proc "Personal Hotspot (misd)" "misd"
+check_proc "Showcase (CarPlay UI)  " "showcase"
+check_proc "CarPlay Simulator      " "carplay"
+check_proc "BTstack (BTdaemon)     " "btdaemon"
+check_proc "ChargeLimiter          " "chargelimiter"
+rm -f "$TMP_PS" 2>/dev/null
 
 if command -v ifconfig >/dev/null 2>&1; then
     for iface in ap1 bridge100; do

@@ -3,6 +3,7 @@
 # jeep_wake.sh — Car-START Wake Helper for Jailbroken iPad 7
 # Target: iPadOS 18.x (palera1n Rootless) + Showcase + Share + ChargeLimiter
 #
+# Zero external dependencies (no awk required — pure POSIX /var/jb/bin/sh).
 # Outputs a recommended screen brightness percentage (0-100) based on time of
 # day so your Apple Shortcut can automatically apply Day / Night brightness.
 # ============================================================================
@@ -24,29 +25,46 @@ NIGHT_BRIGHTNESS=25
 mkdir -p "$STATE_DIR" "$(dirname "$LOG_FILE")" 2>/dev/null
 
 NOW_TS="$(date +%s)"
-printf '%s\n' "$NOW_TS" > "$WAKE_STAMP"
+printf '%s\n' "$NOW_TS" > "$WAKE_STAMP" 2>/dev/null
 
 log_msg() {
-    printf '%s [WAKE]  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
+    printf '%s [WAKE]  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE" 2>/dev/null
 }
 
 # Auto-rearm Car OFF protection once the iPad is plugged back into the charger
 if [ -f "$PAUSE_FLAG" ]; then
-    rm -f "$PAUSE_FLAG"
+    rm -f "$PAUSE_FLAG" 2>/dev/null
     log_msg "Auto-rearmed Car OFF Auto-Sleep on charger reconnect."
 fi
 
-# Read battery % and temperature if ioreg (iokittools) is installed
+# Read battery % and temperature using pure POSIX sh (no awk needed)
 BATT_PCT="?"
 BATT_TEMP="?"
 if command -v ioreg >/dev/null 2>&1; then
-    RAW="$(ioreg -rn AppleSmartBattery 2>/dev/null)"
-    if [ -n "$RAW" ]; then
-        BATT_PCT="$(printf '%s\n' "$RAW" | awk -F'= ' '/"CurrentCapacity"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-        RAW_TEMP="$(printf '%s\n' "$RAW" | awk -F'= ' '/"Temperature"/{gsub(/[ \r]/,"",$2); print $2; exit}')"
-        if [ -n "$RAW_TEMP" ] && [ "$RAW_TEMP" -gt 0 ] 2>/dev/null; then
-            BATT_TEMP="$(awk -v t="$RAW_TEMP" 'BEGIN { printf "%.1fC", t/100 }')"
-        fi
+    RAW_TEMP=""
+    TMP_IO="/tmp/jeep_wake_io.$$"
+    if ioreg -rn AppleSmartBattery > "$TMP_IO" 2>/dev/null; then
+        while IFS= read -r line; do
+            case "$line" in
+                *'"CurrentCapacity" ='*)
+                    val="${line#*= }"
+                    val="$(printf '%s' "$val" | tr -d ' \r\t')"
+                    [ "$BATT_PCT" = "?" ] && BATT_PCT="$val"
+                    ;;
+                *'"Temperature" ='*)
+                    val="${line#*= }"
+                    val="$(printf '%s' "$val" | tr -d ' \r\t')"
+                    [ -z "$RAW_TEMP" ] && RAW_TEMP="$val"
+                    ;;
+            esac
+        done < "$TMP_IO"
+    fi
+    rm -f "$TMP_IO" 2>/dev/null
+
+    if [ -n "$RAW_TEMP" ] && [ "$RAW_TEMP" -gt 0 ] 2>/dev/null; then
+        TEMP_WHOLE=$(( RAW_TEMP / 100 ))
+        TEMP_TENTH=$(( (RAW_TEMP % 100) / 10 ))
+        BATT_TEMP="${TEMP_WHOLE}.${TEMP_TENTH}C"
     fi
 fi
 
@@ -66,8 +84,9 @@ if [ -f "$SLEEP_STAMP" ]; then
 fi
 
 # Choose Day vs Night brightness
-HOUR="$(date '+%H' | sed 's/^0//')"
-[ -z "$HOUR" ] && HOUR=12
+HOUR="$(date '+%H')"
+HOUR="${HOUR#0}"
+[ -z "$HOUR" ] && HOUR=0
 
 if [ "$HOUR" -ge "$DAY_START_HOUR" ] && [ "$HOUR" -lt "$NIGHT_START_HOUR" ]; then
     TARGET_BRIGHTNESS="$DAY_BRIGHTNESS"
@@ -84,7 +103,5 @@ if [ -f "$LOG_FILE" ]; then
     tail -n 200 "$LOG_FILE" > "${LOG_FILE}.tmp" 2>/dev/null && mv "${LOG_FILE}.tmp" "$LOG_FILE" 2>/dev/null
 fi
 
-# Return just the numeric brightness so Shortcuts can plug it straight into
-# "Set Brightness to [Shell Script Result]" (or ignore it if you prefer fixed brightness)
 echo "$TARGET_BRIGHTNESS"
 exit 0
